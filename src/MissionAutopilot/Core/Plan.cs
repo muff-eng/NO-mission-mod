@@ -7,9 +7,23 @@ namespace MissionAutopilot.Core
     /// <summary>Same values as the game's CompleteOrder enum.</summary>
     public enum Order { Any = 0, All = 1, InOrder = 2, Some = 3 }
 
-    public enum ObjectiveKind { Destroy, Capture, Wait, Score, AllOf }
+    public enum ObjectiveKind { Destroy, Capture, Wait, Score, AllOf, Reach, Meet }
 
-    public enum OutcomeKind { Start, Stop, Message, Spawn, EndGame }
+    public enum OutcomeKind { Start, Stop, Message, Spawn, EndGame, Remove }
+
+    /// <summary>A sphere in the world.</summary>
+    public readonly struct Point
+    {
+        public readonly float X, Y, Z, Range;
+
+        public Point(float x, float y, float z, float range)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+            Range = range;
+        }
+    }
 
     public sealed class ObjectiveSpec
     {
@@ -23,6 +37,10 @@ namespace MissionAutopilot.Core
         public float Percent = 1f;
         /// <summary>Units, airbases or objectives, depending on <see cref="Kind"/>.</summary>
         public List<string> Targets = new List<string>();
+        /// <summary>Reach only. A player aircraft has to enter them.</summary>
+        public List<Point> Points = new List<Point>();
+        /// <summary>Meet only: how close to fly past.</summary>
+        public float Range;
         public float Seconds;
         public float Score;
         public List<string> Outcomes = new List<string>();
@@ -57,6 +75,8 @@ namespace MissionAutopilot.Core
         /// <summary>What it does, in plain English.</summary>
         public readonly List<string> Summary = new List<string>();
         public readonly List<string> Errors = new List<string>();
+        /// <summary>Likely mistakes that don't stop the plan from working.</summary>
+        public readonly List<string> Warnings = new List<string>();
         public readonly OutcomeSpec Begin;
 
         private readonly HashSet<string> names = new HashSet<string>();

@@ -35,12 +35,15 @@ internal static class GamePatcher
                 CallWorld(module, "UnityEngine.Time", "get_timeSinceLevelLoad", nameof(World.GetTime));
             if (name == "Mirage")
                 CallWorld(module, "Mirage.NetworkBehaviour", "get_IsServer", nameof(World.IsServer));
+            if (name == "UnityEngine.PhysicsModule")
+                CallWorld(module, "UnityEngine.Rigidbody", "get_linearVelocity", nameof(World.GetVelocity));
             if (name == "Assembly-CSharp")
             {
+                CallWorld(module, "FactionHQ", "GetPlayers", nameof(World.GetPlayers));
+                CallWorld(module, "GlobalPositionExtensions", "GlobalPosition", nameof(World.GetPosition), "Unit");
                 CallWorld(module, "FactionHQ", "DeclareEndGame", nameof(World.OnEndGame));
                 CallWorld(module, "MissionMessages", "ShowMessage", nameof(World.OnMessage));
                 CallWorld(module, "Spawner", "SpawnSavedUnit", nameof(World.OnSpawn));
-                ReturnDefault(module.GetType("UnitRegistry").Methods.Single(m => m.Name == "TryGetPosition"));
                 ReturnDefault(module.GetType("MissionManager").Methods.Single(m => m.Name == "UpdateNetworkData"));
             }
             module.Write(target);
@@ -70,9 +73,10 @@ internal static class GamePatcher
         il.Emit(OpCodes.Ret);
     }
 
-    private static void CallWorld(ModuleDefinition module, string type, string method, string hook)
+    private static void CallWorld(ModuleDefinition module, string type, string method, string hook, string firstParameter = null)
     {
-        MethodDefinition definition = module.GetType(type).Methods.Single(m => m.Name == method);
+        MethodDefinition definition = module.GetType(type).Methods.Single(m => m.Name == method
+            && (firstParameter == null || m.Parameters[0].ParameterType.Name == firstParameter));
         definition.Body = new MethodBody(definition);
         ILProcessor il = definition.Body.GetILProcessor();
         MethodReference target = module.ImportReference(typeof(World).GetMethod(hook));
@@ -85,6 +89,8 @@ internal static class GamePatcher
             if (argument.IsValueType) il.Emit(OpCodes.Box, argument);
         }
         il.Emit(OpCodes.Call, target);
+        // Hooks can't name game types, because they are read before the patched game exists.
+        if (target.ReturnType.MetadataType == MetadataType.Object) il.Emit(OpCodes.Unbox_Any, definition.ReturnType);
         il.Emit(OpCodes.Ret);
     }
 }
@@ -95,9 +101,13 @@ public static class World
     public static float Now;
     public static Action<object, object> EndGame, Spawn;
     public static Action<object> Message;
+    public static Func<object, object> Players, Position, Velocity;
 
     public static float GetTime() => Now;
     public static bool IsServer() => true;
+    public static object GetPlayers(object faction) => Players(faction);
+    public static object GetPosition(object unit) => Position(unit);
+    public static object GetVelocity(object body) => Velocity(body);
     public static void OnEndGame(object faction, object endType) => EndGame(faction, endType);
     public static void OnSpawn(object spawner, object unit) => Spawn(spawner, unit);
     public static void OnMessage(object text) => Message(text);

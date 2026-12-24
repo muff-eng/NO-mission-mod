@@ -36,6 +36,9 @@ namespace MissionAutopilot.Game
                     if (objective is CompleteOtherObjectiveObjective other)
                         node.TargetObjectives = other.TargetObjectives.Select(o => o.SavedObjective.UniqueName).ToList();
                 }
+                if (objective is ReachUnitsObjective)
+                    node.TargetUnits = ((List<ReachUnitsObjective.TargetUnit>)GetField(objective, "targets"))
+                        .Where(t => t.Unit != null).Select(t => t.Unit.UniqueName).ToList();
                 graph.Objectives.Add(node);
             }
 

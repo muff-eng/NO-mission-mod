@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using MissionAutopilot.Core;
 using MissionAutopilot.Game;
@@ -14,7 +13,7 @@ namespace MissionAutopilot.UI
     {
         private enum Recipe { DestroyToWin, CaptureToWin, Protect, FrontLine, Waves, SpawnLater, ScoreToWin, TimeLimit }
 
-        private static readonly string[] Tabs = { "Auto-draft", "Recipes", "Applied", "Check" };
+        private static readonly string[] Tabs = { "Timeline", "Auto-draft", "Recipes", "Applied", "Check" };
 
         private static readonly (string Title, string Help)[] RecipeInfo =
         {
@@ -43,6 +42,7 @@ namespace MissionAutopilot.UI
         private bool statusIsError;
 
         private Mission mission;
+        private TimelinePanel timeline;
         private Recipe recipe;
         private readonly UnitSlot targets = new UnitSlot(), trigger = new UnitSlot(), spawn = new UnitSlot(), cancel = new UnitSlot();
         private readonly List<UnitSlot> stages = new List<UnitSlot>();
@@ -69,6 +69,7 @@ namespace MissionAutopilot.UI
 
         private void Awake()
         {
+            timeline = new TimelinePanel(Done);
             // IMGUI doesn't stop clicks from reaching the editor, so an invisible UI panel sits under the window.
             blocker = new GameObject("MissionAutopilotBlocker", typeof(Canvas), typeof(GraphicRaycaster));
             var canvas = blocker.GetComponent<Canvas>();
@@ -135,6 +136,7 @@ namespace MissionAutopilot.UI
         {
             mission = MissionManager.CurrentMission;
             side = draft.Player = EditorBridge.LikelyPlayerFaction();
+            timeline.Reset();
             ClearInputs();
             parent = Plan.MissionStart;
             draftPlans = null;
@@ -173,9 +175,10 @@ namespace MissionAutopilot.UI
             {
                 switch (tab)
                 {
-                    case 0: DrawDraft(); break;
-                    case 1: DrawRecipes(); break;
-                    case 2: DrawApplied(); break;
+                    case 0: timeline.Draw(); break;
+                    case 1: DrawDraft(); break;
+                    case 2: DrawRecipes(); break;
+                    case 3: DrawApplied(); break;
                     default: DrawCheck(); break;
                 }
             }
@@ -194,7 +197,7 @@ namespace MissionAutopilot.UI
             GUILayout.Label("Place your units, then let this write the objectives, messages and win/lose conditions.", Styles.Wrap);
             bool changed = GUI.changed;
             GUI.changed = false;
-            FactionPicker("You fight for", draft.Player, f => draft.Player = f);
+            Fields.Faction("You fight for", draft.Player, f => draft.Player = f);
             draft.Style = (DraftStyle)GUILayout.SelectionGrid((int)draft.Style,
                 new[] { "Strike: destroy the enemy, protect your own", "Escalation: both sides push a front line" }, 1);
 
@@ -207,7 +210,7 @@ namespace MissionAutopilot.UI
             GUILayout.EndHorizontal();
             draft.IncludeMapUnits = GUILayout.Toggle(draft.IncludeMapUnits, " Include buildings that came with the map");
             draft.CaptureAirbases = GUILayout.Toggle(draft.CaptureAirbases, " Include capturing airbases");
-            draft.Percent = PercentSlider("How much must be destroyed", draft.Percent);
+            draft.Percent = Fields.Percent("How much must be destroyed", draft.Percent);
             if (draft.Style == DraftStyle.Escalation)
             {
                 GUILayout.Label("Stages: " + draft.Stages);
@@ -226,7 +229,7 @@ namespace MissionAutopilot.UI
             if (draftPlans == null) return;
 
             foreach (string note in draftNotes) GUILayout.Label(note, Styles.Warn);
-            foreach (Plan plan in draftPlans) DrawPlan(plan);
+            foreach (Plan plan in draftPlans) Fields.Plan(plan);
             if (draftPlans.Count > 0 && draftPlans.All(p => p.IsValid) && GUILayout.Button("Add this to the mission", GUILayout.Height(30f)))
             {
                 foreach (Plan plan in draftPlans) EditorBridge.Apply(plan);
@@ -254,33 +257,33 @@ namespace MissionAutopilot.UI
             {
                 case Recipe.DestroyToWin:
                     targets.Draw("Destroy");
-                    FactionPicker("Who wins", side, f => side = f);
-                    percent = PercentSlider("How much must be destroyed", percent);
-                    objectiveText = TextRow("Objective text", objectiveText);
-                    message = TextRow("Message when done", message);
+                    Fields.Faction("Who wins", side, f => side = f);
+                    percent = Fields.Percent("How much must be destroyed", percent);
+                    objectiveText = Fields.Text("Objective text", objectiveText);
+                    message = Fields.Text("Message when done", message);
                     break;
                 case Recipe.CaptureToWin:
                     targets.Draw("Capture", wantUnits: false, wantAirbases: true);
-                    FactionPicker("Who wins", side, f => side = f);
-                    message = TextRow("Message when done", message);
+                    Fields.Faction("Who wins", side, f => side = f);
+                    message = Fields.Text("Message when done", message);
                     break;
                 case Recipe.Protect:
                     targets.Draw("Protect");
-                    FactionPicker("Attacker (wins if they die)", side, f => side = f);
-                    percent = PercentSlider("Lost when destroyed", percent);
-                    message = TextRow("Message when lost", message);
+                    Fields.Faction("Attacker (wins if they die)", side, f => side = f);
+                    percent = Fields.Percent("Lost when destroyed", percent);
+                    message = Fields.Text("Message when lost", message);
                     break;
                 case Recipe.FrontLine:
-                    FactionPicker("Attacker", side, f => side = f);
+                    Fields.Faction("Attacker", side, f => side = f);
                     DrawStages("Stage", wantAirbases: true, placedOnly: false);
-                    percent = PercentSlider("Stage is clear at", percent);
+                    percent = Fields.Percent("Stage is clear at", percent);
                     ends = GUILayout.Toggle(ends, " Last stage wins the game");
                     announce = GUILayout.Toggle(announce, " Announce each stage");
                     break;
                 case Recipe.Waves:
-                    FactionPicker("Who fights the waves", side, f => side = f);
+                    Fields.Faction("Who fights the waves", side, f => side = f);
                     DrawStages("Wave", wantAirbases: false, placedOnly: true);
-                    percent = PercentSlider("Wave is beaten at", percent);
+                    percent = Fields.Percent("Wave is beaten at", percent);
                     NumberRow("First wave after (seconds)", "first", "30");
                     NumberRow("Break between waves (seconds)", "gap", "30");
                     ends = GUILayout.Toggle(ends, " Beating the last wave wins the game");
@@ -290,18 +293,18 @@ namespace MissionAutopilot.UI
                     spawn.Draw("Spawn", placedOnly: true);
                     NumberRow("Delay (seconds)", "delay", "60");
                     trigger.Draw("Only after these die (optional)");
-                    percent = PercentSlider("...at this much destroyed", percent);
+                    percent = Fields.Percent("...at this much destroyed", percent);
                     cancel.Draw("Called off if these die (optional)");
                     NumberRow("Pick this many at random (0 = all)", "pick", "0");
-                    message = TextRow("Message", message);
+                    message = Fields.Text("Message", message);
                     break;
                 case Recipe.ScoreToWin:
                     NumberRow("Score", "score", "500");
                     break;
                 case Recipe.TimeLimit:
                     NumberRow("Minutes", "minutes", "30");
-                    FactionPicker("Who wins", side, f => side = f);
-                    message = TextRow("Message", message);
+                    Fields.Faction("Who wins", side, f => side = f);
+                    message = Fields.Text("Message", message);
                     break;
             }
             DrawParentPicker();
@@ -312,7 +315,7 @@ namespace MissionAutopilot.UI
                 preview = Build();
             }
             if (preview == null) return;
-            DrawPlan(preview);
+            Fields.Plan(preview);
             GUI.enabled = preview.IsValid;
             if (GUILayout.Button("Add to mission", GUILayout.Height(30f)))
             {
@@ -413,63 +416,16 @@ namespace MissionAutopilot.UI
                 }
         }
 
-        private static void DrawPlan(Plan plan)
-        {
-            GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label("<b>" + plan.Title + "</b>", Styles.Wrap);
-            foreach (string line in plan.IsValid ? plan.Summary : plan.Errors) GUILayout.Label(line, plan.IsValid ? Styles.Wrap : Styles.Warn);
-            GUILayout.EndVertical();
-        }
-
-        private static void FactionPicker(string label, string current, Action<string> set)
-        {
-            List<string> factions = EditorBridge.Factions();
-            GUILayout.Label(label);
-            int index = factions.IndexOf(current);
-            int picked = GUILayout.SelectionGrid(index, factions.ToArray(), 2);
-            if (picked != index && picked >= 0) set(factions[picked]);
-        }
-
         private void ClassToggle(UnitClass unitClass, string label)
         {
             bool on = (draft.Targets & unitClass) != 0;
             if (GUILayout.Toggle(on, " " + label) != on) draft.Targets ^= unitClass;
         }
 
-        private static float PercentSlider(string label, float value)
-        {
-            GUILayout.Label($"{label}: {Mathf.RoundToInt(value * 100f)}%");
-            return Mathf.Round(GUILayout.HorizontalSlider(value, 0.1f, 1f) * 20f) / 20f;
-        }
+        private void NumberRow(string label, string key, string fallback) =>
+            numbers[key] = Fields.Number(label, numbers.TryGetValue(key, out string text) ? text : fallback);
 
-        private static string TextRow(string label, string value)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, GUILayout.Width(150f));
-            value = GUILayout.TextField(value);
-            GUILayout.EndHorizontal();
-            return value;
-        }
-
-        private void NumberRow(string label, string key, string fallback)
-        {
-            if (!numbers.ContainsKey(key)) numbers[key] = fallback;
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label);
-            numbers[key] = GUILayout.TextField(numbers[key], GUILayout.Width(80f));
-            GUILayout.EndHorizontal();
-            if (!TryNumber(key, out _)) GUILayout.Label("That isn't a number, so 0 is used.", Styles.Bad);
-        }
-
-        private float Number(string key) => TryNumber(key, out float value) ? value : 0f;
-
-        private bool TryNumber(string key, out float value)
-        {
-            value = 0f;
-            return numbers.TryGetValue(key, out string text)
-                && float.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-                && value >= 0f && !float.IsInfinity(value);
-        }
+        private float Number(string key) => numbers.TryGetValue(key, out string text) ? Fields.Parse(text) : 0f;
 
         private void Done(string text)
         {

@@ -91,11 +91,58 @@ namespace MissionAutopilot.Game
             return snapshot;
         }
 
-        public static void Apply(Plan plan)
+        /// <returns>How many links to other outcomes were dropped. Always 0 unless replacing.</returns>
+        public static int Apply(Plan plan, bool replace = false)
         {
-            PlanApplier.Apply(Objectives, Units(true), Airbases(), NetworkSceneSingleton<MissionManager>.i, plan);
+            int dropped = PlanApplier.Apply(Objectives, Units(true), Airbases(), NetworkSceneSingleton<MissionManager>.i, plan, replace);
             RefreshObjectiveTab();
+            return dropped;
         }
+
+        /// <summary>Every airbase of the current map and mission, by name.</summary>
+        public static List<Place> Places()
+        {
+            var places = new List<Place>();
+            foreach (SavedAirbase saved in Airbases())
+            {
+                Airbase airbase = saved.Airbase;
+                var place = At(saved.Center, string.IsNullOrWhiteSpace(saved.DisplayName) ? saved.UniqueName : saved.DisplayName);
+                place.Airbase = saved.UniqueName;
+                place.Faction = FactionOf(airbase.CurrentHQ, saved.faction);
+
+                List<GlobalPosition> touchdowns = (airbase.runways ?? new Airbase.Runway[0]).SelectMany(r => new[] { r.Start, r.End })
+                    .Concat((airbase.verticalLandingPoints ?? new Airbase.VerticalLandingPoint[0]).Select(p => p.point))
+                    .Where(t => t != null).Select(t => t.GlobalPosition()).ToList();
+                if (touchdowns.Count > 0)
+                {
+                    // The margin covers aprons and running off the end.
+                    place.Radius = 200f + touchdowns.Max(t => Mathf.Sqrt((t.x - place.X) * (t.x - place.X) + (t.z - place.Z) * (t.z - place.Z)));
+                    place.Rise = touchdowns.Max(t => t.y) - place.Y;
+                }
+                places.Add(place);
+            }
+            return places.OrderBy(p => p.Name, System.StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>The ground in the middle of the screen, or null.</summary>
+        public static Place CameraSpot()
+        {
+            Camera camera = Camera.main;
+            if (camera == null) return null;
+            Ray ray = camera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f));
+            return Physics.Raycast(ray, out RaycastHit hit, 100000f, PhysicsLayers.StaticsMask | PhysicsLayers.WaterMask)
+                ? At(hit.point.ToGlobalPosition(), "the marked spot") : null;
+        }
+
+        /// <summary>Where the selected unit is now, or null. It doesn't follow the unit.</summary>
+        public static Place SelectedSpot()
+        {
+            SavedUnit unit = SelectedUnits().FirstOrDefault();
+            return unit?.Unit == null ? null : At(unit.Unit.transform.GlobalPosition(), "the marked spot");
+        }
+
+        private static Place At(GlobalPosition position, string name) =>
+            new Place { Name = name, X = position.x, Y = position.y, Z = position.z };
 
         public static void Remove(int batchId)
         {

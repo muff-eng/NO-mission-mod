@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace MissionAutopilot
 {
-    [BepInPlugin(Guid, "Mission Autopilot", "0.1.0")]
+    [BepInPlugin(Guid, "Mission Autopilot", "0.2.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.muffeng.missionautopilot";

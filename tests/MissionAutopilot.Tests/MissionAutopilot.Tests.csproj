@@ -16,6 +16,7 @@
     <Reference Include="Newtonsoft.Json" HintPath="$(GameManaged)/Newtonsoft.Json.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(GameManaged)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManaged)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameManaged)/UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="Mono.Cecil" HintPath="$(BepInExCore)/Mono.Cecil.dll" />
     <AssemblyMetadata Include="GameManaged" Value="$(GameManaged)" />
     <AssemblyMetadata Include="BepInExCore" Value="$(BepInExCore)" />
