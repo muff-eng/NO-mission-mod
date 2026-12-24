@@ -38,6 +38,7 @@ namespace SetDressing
                     Show(Get<Renderer>(prop, "diskRenderer"), false);
                 }
             });
+            Each<Laser>(model, laser => Show(Get<Renderer>(laser, "beamRenderer"), false));
             Each<DuctedFan>(model, fan =>
             {
                 var slow = Get<Material>(fan, "slowMaterial");

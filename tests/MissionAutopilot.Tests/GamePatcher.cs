@@ -58,6 +58,7 @@ internal static class GamePatcher
                 CallWorld(module, "UnityEngine.Rigidbody", "get_linearVelocity", nameof(World.GetVelocity));
             if (name == "Assembly-CSharp")
             {
+                NameFieldOwners(module.GetType("Mirage.GeneratedNetworkCode") ?? module.GetTypes().Single(t => t.Name == "GeneratedNetworkCode"));
                 CallWorld(module, "FactionHQ", "GetPlayers", nameof(World.GetPlayers));
                 CallWorld(module, "GlobalPositionExtensions", "GlobalPosition", nameof(World.GetPosition), "Unit");
                 CallWorld(module, "FactionHQ", "DeclareEndGame", nameof(World.OnEndGame));
@@ -66,6 +67,19 @@ internal static class GamePatcher
                 ReturnDefault(module.GetType("MissionManager").Methods.Single(m => m.Name == "UpdateNetworkData"));
             }
             module.Write(target);
+        }
+    }
+
+    /// <summary>The network code calls inherited fields by the class that inherits them. Unity's runtime finds those, this one doesn't.</summary>
+    private static void NameFieldOwners(TypeDefinition type)
+    {
+        foreach (Instruction instruction in type.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions))
+        {
+            if (!(instruction.Operand is FieldReference field) || field.DeclaringType is GenericInstanceType) continue;
+            TypeDefinition owner = field.DeclaringType.Resolve();
+            while (owner?.BaseType != null && owner.Fields.All(f => f.Name != field.Name)) owner = owner.BaseType.Resolve();
+            FieldDefinition found = owner?.Fields.FirstOrDefault(f => f.Name == field.Name);
+            if (found != null && found.DeclaringType.FullName != field.DeclaringType.FullName) instruction.Operand = type.Module.ImportReference(found);
         }
     }
 

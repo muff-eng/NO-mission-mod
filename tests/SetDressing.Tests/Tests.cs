@@ -3,7 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
+using Mirage;
+using Mirage.Serialization;
+using NuclearOption.MissionEditorScripts;
 using NuclearOption.MissionEditorScripts.Buttons;
+using NuclearOption.SavedMission;
 using SetDressing;
 using UnityEngine;
 
@@ -16,12 +21,12 @@ internal static class Tests
     public static void Every_unit_gets_a_prop()
     {
         Encyclopedia game = Game();
-        Equal(6, Catalog.AddAll(game, Prefab));
-        Equal("Prop Aircraft: Jet (Desert) | Prop Aircraft: Jet (Navy) | Prop Aircraft: Plain | Prop Ship: Carrier | Prop Vehicle: Truck | Prop Vehicle: Type 12 | Rock",
+        Equal(5, Catalog.AddAll(game, Prefab));
+        Equal("Prop Aircraft: Jet | Prop Aircraft: Plain | Prop Ship: Carrier | Prop Vehicle: Truck | Prop Vehicle: Type 12 | Rock",
             string.Join(" | ", game.scenery.Select(s => s.unitName).OrderBy(n => n, StringComparer.Ordinal)));
-        Prop navy = Catalog.Find(Encyclopedia.Lookup["prop_jet_1"]);
-        Equal(1, navy.Livery);
-        Equal(game.aircraft[0], navy.Source);
+        Prop jet = Catalog.Find(Encyclopedia.Lookup["prop_jet"]);
+        Equal(0, jet.Livery);
+        Equal(game.aircraft[0], jet.Source);
         Equal(-1, Catalog.Find(Encyclopedia.Lookup["prop_truck"]).Livery);
         True(Catalog.Find(game.vehicles[0]) == null && Catalog.Find(game.scenery[0]) == null && Catalog.Find(null) == null, "real units and scenery aren't props");
     }
@@ -33,11 +38,27 @@ internal static class Tests
         Equal(0, Catalog.AddAll(game, Prefab));
     }
 
+    /// <summary>Version 0.1.0 listed a prop for each livery.</summary>
+    public static void Older_missions_keep_their_liveries()
+    {
+        Encyclopedia game = Game();
+        Catalog.AddAll(game, Prefab);
+        True(game.TryGetPrefab("prop_jet_1", out GameObject prefab) && prefab != null, "still loads");
+        UnitDefinition navy = Encyclopedia.Lookup["prop_jet_1"];
+        Equal(1, Catalog.Find(navy).Livery);
+        Equal(1, Catalog.Find(navy).DefaultLivery.Index);
+        True(!game.scenery.Contains(navy) && Catalog.Retired["prop_jet_1"] == navy, "but isn't listed");
+        // The game may build its lists again.
+        Encyclopedia.Lookup.Remove("prop_jet_1");
+        Equal(0, Catalog.AddAll(game, Prefab));
+        Equal(navy, Encyclopedia.Lookup["prop_jet_1"]);
+    }
+
     public static void Removed_units_are_skipped()
     {
         Encyclopedia game = Game();
         typeof(UnitDefinition).GetField("disabled", Any).SetValue(game.vehicles[0], true);
-        Equal(5, Catalog.AddAll(game, Prefab));
+        Equal(4, Catalog.AddAll(game, Prefab));
         True(!Encyclopedia.Lookup.ContainsKey("prop_truck"), "no prop of a unit the game disabled");
     }
 
@@ -57,7 +78,7 @@ internal static class Tests
         Catalog.AddAll(game, Prefab);
         Type provider = typeof(NewUnitPanel).GetNestedType("UnitOptionProvider", Any);
         object created = provider.GetMethod("Create").MakeGenericMethod(typeof(SceneryDefinition)).Invoke(null, new object[] { game.scenery, Enum.ToObject(provider.GetNestedType("SortMode", Any), 0) });
-        Equal(7, ((UnitDefinition[])provider.GetMethod("GetUnits").Invoke(created, new object[] { false })).Length);
+        Equal(6, ((UnitDefinition[])provider.GetMethod("GetUnits").Invoke(created, new object[] { false })).Length);
         True(game.TryGetPrefab("prop_truck", out GameObject prefab) && prefab != null && prefab != game.vehicles[0].unitPrefab, "missions find the prop's own prefab");
     }
 
@@ -93,6 +114,133 @@ internal static class Tests
         Equal(-1756753875, Catalog.NetworkId("prop_truck"));
         var ids = new HashSet<int>();
         for (int i = 0; i < 20000; i++) True(ids.Add(Catalog.NetworkId("prop_unit" + i)), "unique");
+    }
+
+    // ---- Livery and weapons ----
+
+    private static SavedScenery Dressed()
+    {
+        var saved = new SavedScenery("jet 1") { type = "prop_jet" };
+        Look.SetLivery(saved, new LiveryKey(2));
+        Look.SetWeapon(saved, 0, "missile");
+        Look.SetWeapon(saved, 3, "bomb");
+        return saved;
+    }
+
+    private static string Picked(SavedUnit saved) => Look.Livery(saved) + " " + string.Join(",", Enumerable.Range(0, 5).Select(i => Look.Weapon(saved, i) ?? "-"));
+
+    public static void Choices_replace_each_other()
+    {
+        SavedScenery saved = Dressed();
+        Equal("(Builtin,2) missile,-,-,bomb,-", Picked(saved));
+        Look.SetWeapon(saved, 0, "gun");
+        Look.SetWeapon(saved, 3, null);
+        Look.SetLivery(saved, new LiveryKey(LiveryKey.KeyType.Workshop, 0, "1234567890123"));
+        Equal("(Workshop,1234567890123) gun,-,-,-,-", Picked(saved));
+        Look.SetLivery(saved, new LiveryKey(LiveryKey.KeyType.AppData, 0, "My skin: red"));
+        Equal("(AppData,My skin: red)", Look.Livery(saved).ToString());
+        Equal(2, saved.inventory.StoredList.Count);
+    }
+
+    public static void Nothing_picked_saves_nothing()
+    {
+        var saved = new SavedScenery("jet 1");
+        Equal(null, Look.Livery(saved));
+        Equal(null, Look.Livery(null));
+        Equal(null, Look.Weapon(null, 0));
+        Look.SetWeapon(saved, 1, "gun");
+        Look.SetWeapon(saved, 1, null);
+        Equal(null, saved.inventory);
+    }
+
+    public static void Broken_choices_are_ignored()
+    {
+        foreach (string text in new[] { null, "", "truck", "SetDressing.livery:", "SetDressing.livery:Gold:1", "SetDressing.livery:9:1", "SetDressing.livery:Workshop:abc" })
+        {
+            var saved = new SavedScenery("x") { inventory = new SavedInventory { StoredList = new List<UnitCount> { null, new UnitCount(text, 0) } } };
+            Equal(" -,-,-,-,-", Picked(saved));
+        }
+    }
+
+    public static void Choices_survive_saving()
+    {
+        string json = NewtonsoftHelper.ToJson(Dressed());
+        True(json.Contains("SetDressing.livery:Builtin:") && json.Contains("SetDressing.weapon:missile"), "saved as before: " + json);
+        Equal(Picked(Dressed()), Picked(NewtonsoftHelper.FromJson<SavedScenery>(json)));
+    }
+
+    public static void Choices_reach_other_players()
+    {
+        // One of the many that InitReadWriters sets when the game starts. All of them at once don't work outside Unity.
+        const string item = "NuclearOption.SavedMission.UnitCount";
+        Writer<UnitCount>.Write = typeof(GeneratedNetworkCode).GetMethod("_Write_" + item, Any).CreateDelegate<Action<NetworkWriter, UnitCount>>();
+        Reader<UnitCount>.Read = typeof(GeneratedNetworkCode).GetMethod("_Read_" + item, Any).CreateDelegate<Func<NetworkReader, UnitCount>>();
+        var writer = new NetworkWriter(1100);
+        const string name = "NuclearOption.SavedMission.SavedScenery";
+        typeof(GeneratedNetworkCode).GetMethod("_Write_" + name, Any).Invoke(null, new object[] { writer, Dressed() });
+        using PooledNetworkReader reader = NetworkReaderPool.GetReader(writer.ToArraySegment(), null);
+        Equal(Picked(Dressed()), Picked((SavedUnit)typeof(GeneratedNetworkCode).GetMethod("_Read_" + name, Any).Invoke(null, new object[] { reader })));
+    }
+
+    public static void Choices_are_pasted_onto_the_same_aircraft_only()
+    {
+        SavedScenery from = Dressed(), same = new SavedScenery("jet 2") { type = "prop_jet" }, other = new SavedScenery("plain 1") { type = "prop_plain" };
+        UnitCopyPaste.CopyPaste(null, from, null, same);
+        UnitCopyPaste.CopyPaste(null, from, null, other);
+        Equal(Picked(from), Picked(same));
+        Equal(null, other.inventory);
+        Look.SetWeapon(same, 0, "gun");
+        Equal("missile", Look.Weapon(from, 0));
+    }
+
+    /// <summary>Compares with the game's own choice of pylon.</summary>
+    public static void The_same_pylon_shows_as_in_the_game()
+    {
+        WeaponMount missile = Mount("missile"), bomb = Mount("bomb"), crate = Mount("crate"), troops = Mount("troops");
+        crate.Cargo = troops.Troops = true;
+        Type type = typeof(Hardpoint).GetNestedType("HardpointPylon", Any);
+        int compared = 0;
+        foreach (WeaponMount weapon in new[] { missile, bomb, crate, troops, null })
+            foreach (WeaponMount only in new[] { missile, bomb, null })
+                foreach (bool cargo in new[] { true, false })
+                {
+                    object game = Activator.CreateInstance(type, true);
+                    type.GetField("cargo", Any).SetValue(game, cargo);
+                    type.GetField("mount", Any).SetValue(game, only);
+                    bool expected = (bool)type.GetMethod("MatchesMount").Invoke(game, new object[] { Loadout.Mount.FromWeaponMountSafe(weapon) });
+                    Equal(expected ? 0 : -1, Rack.Pick(new[] { new Rack.Pylon { Cargo = cargo, Mount = only } }, weapon));
+                    compared++;
+                }
+        Equal(30, compared);
+        Equal(1, Rack.Pick(new[] { new Rack.Pylon { Mount = bomb }, new Rack.Pylon { Mount = missile }, new Rack.Pylon() }, missile));
+    }
+
+    public static void Only_weapons_are_offered()
+    {
+        WeaponMount missile = Mount("missile"), crate = Mount("crate");
+        crate.Cargo = true;
+        var set = new HardpointSet { name = "Bay", weaponOptions = new List<WeaponMount> { null, missile, crate }, precludingHardpointSets = new List<byte> { 1 } };
+        HardpointSet offered = LookPanel.WithoutCargo(set);
+        True(offered.weaponOptions.SequenceEqual(new[] { null, missile }) && offered.name == "Bay", "no cargo");
+        Equal(3, set.weaponOptions.Count);
+
+        Encyclopedia.WeaponLookup = new Dictionary<string, WeaponMount> { ["missile"] = missile, ["crate"] = crate };
+        var saved = new SavedScenery("x");
+        Look.SetWeapon(saved, 0, "crate");
+        Look.SetWeapon(saved, 2, "gone");
+        True(!offered.BlockedByOtherHardpoint(LookPanel.Loaded(saved, 3)), "nothing in the way");
+        Look.SetWeapon(saved, 1, "missile");
+        True(offered.BlockedByOtherHardpoint(LookPanel.Loaded(saved, 3)), "something in the way");
+        Equal(null, PropModel.Weapon(saved, 0));
+        Equal(null, PropModel.Weapon(saved, 2));
+        Equal(missile, PropModel.Weapon(saved, 1));
+    }
+
+    private static WeaponMount Mount(string key)
+    {
+        var mount = Create<WeaponMount>();
+        mount.jsonKey = key;
+        return mount;
     }
 
     // ---- The model ----
@@ -147,6 +295,27 @@ internal static class Tests
         Has(typeof(DuctedFan), "slowMaterial", "meshRenderer");
         Has(typeof(JetNozzle), "afterburners");
         Has(Inner(typeof(JetNozzle), "afterburners"), "flameRenderer", "nozzleGlowRenderer");
+        Has(typeof(Laser), "beamRenderer");
+        Has(typeof(Hardpoint), "pylonOptions");
+        Has(Inner(typeof(Hardpoint), "pylonOptions"), "cargo", "mount", "renderer");
+        Has(typeof(ColorableMount), "skinnableRenderers", "colorableRenderers");
+        Has(typeof(SceneryOptions), "unitMenu", "targets");
+        Has(typeof(UnitPanel), "aircraftOptions");
+        Has(typeof(AircraftOptions), "liverySelection", "loadoutPanel", "weaponSelectorPrefab");
+        Has(typeof(AircraftOptions), LookPanel.Unused);
+        // Every other control on the panel has to be on the list too, or it would show up without doing anything.
+        string[] kept = { "liverySelection", "loadoutPanel", "weaponSelectorPrefab" };
+        foreach (FieldInfo field in typeof(AircraftOptions).GetFields(Any).Where(f => f.IsDefined(typeof(SerializeField))))
+            True(kept.Contains(field.Name) != LookPanel.Unused.Contains(field.Name), field.Name + " is either kept or hidden");
+        foreach (Type patch in typeof(Plugin).Assembly.GetTypes())
+            foreach (HarmonyPatch target in patch.GetCustomAttributes<HarmonyPatch>())
+            {
+                HarmonyMethod info = target.info;
+                MethodInfo method = info.argumentTypes == null ? info.declaringType.GetMethod(info.methodName, Any) : info.declaringType.GetMethod(info.methodName, Any, null, info.argumentTypes, null);
+                True(method != null && method.DeclaringType == info.declaringType, patch.Name + " has something to hook");
+                foreach (ParameterInfo p in patch.GetMethod("Postfix", Any).GetParameters().Where(p => !p.Name.StartsWith("__")))
+                    True(method.GetParameters().Any(g => g.Name == p.Name), patch.Name + "." + p.Name);
+            }
         True(typeof(Encyclopedia).GetMethod("AfterLoad", Any, null, new Type[0], null)?.IsStatic == false, "the hook at load");
         Equal("unitDefinition", typeof(UnitStorage).GetMethod("CanFit").GetParameters().Single().Name);
     }

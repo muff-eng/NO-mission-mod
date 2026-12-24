@@ -8,14 +8,18 @@
     <MSBuildWarningsAsMessages>MSB3277;MSB3243</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The rest needs a running game. -->
-    <Compile Include="../../src/SetDressing/Catalog.cs;../../src/SetDressing/Strip.cs;../../src/SetDressing/RestPose.cs" LinkBase="Mod" />
+    <Compile Include="../../src/SetDressing/*.cs" LinkBase="Mod" />
     <Compile Include="../MissionAutopilot.Tests/GamePatcher.cs;../MissionAutopilot.Tests/Program.cs" LinkBase="Shared" />
     <!-- Not copied to the output: Program loads patched copies instead. -->
     <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)/Assembly-CSharp.dll" Private="false" />
     <Reference Include="Mirage" HintPath="$(GameManaged)/Mirage.dll" Private="false" />
     <Reference Include="Unity.TextMeshPro" HintPath="$(GameManaged)/Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(GameManaged)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UniTask" HintPath="$(GameManaged)/UniTask.dll" Private="false" />
+    <Reference Include="Unity.Addressables" HintPath="$(GameManaged)/Unity.Addressables.dll" Private="false" />
+    <Reference Include="Unity.ResourceManager" HintPath="$(GameManaged)/Unity.ResourceManager.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(BepInExCore)/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCore)/0Harmony.dll" Private="false" />
     <Reference Include="Newtonsoft.Json" HintPath="$(GameManaged)/Newtonsoft.Json.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(GameManaged)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManaged)/UnityEngine.CoreModule.dll" Private="false" />

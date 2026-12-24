@@ -6,7 +6,7 @@ Mods for [Nuclear Option](https://store.steampowered.com/app/2168680/Nuclear_Opt
 | --- | --- |
 | [Mission Autopilot](src/MissionAutopilot/README.md) | Writes mission logic for you. Place units, and it creates the objectives and outcomes. |
 | [Roll Aboard](src/RollAboard/README.md) | Land, open the cargo door, and vehicles drive into the bay and park themselves. |
-| [Set Dressing](src/SetDressing/README.md) | Adds every aircraft, vehicle and ship to the editor as a scenery prop. |
+| [Set Dressing](src/SetDressing/README.md) | Adds every aircraft, vehicle and ship to the editor as a scenery prop. Aircraft props can have any livery and weapons, just for show. |
 
 ## Install
 

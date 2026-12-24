@@ -10,8 +10,9 @@ namespace SetDressing
     internal sealed class Prop
     {
         public UnitDefinition Source;
-        /// <summary>Which of the aircraft's paint schemes to use, or -1 for units that have none.</summary>
+        /// <summary>Which of the aircraft's own liveries to use if none was picked, or -1 for units that have none.</summary>
         public int Livery = -1;
+        public LiveryKey DefaultLivery => new LiveryKey(Math.Max(Livery, 0));
     }
 
     /// <summary>Lists a prop for every aircraft, vehicle and ship among the game's own scenery.</summary>
@@ -19,44 +20,56 @@ namespace SetDressing
     {
         private static readonly Dictionary<UnitDefinition, Prop> Props = new Dictionary<UnitDefinition, Prop>();
 
+        /// <summary>Version 0.1.0 had a prop for each livery. Missions made with it still need them, but the editor no longer lists them.</summary>
+        public static readonly Dictionary<string, SceneryDefinition> Retired = new Dictionary<string, SceneryDefinition>();
+
         public static Prop Find(UnitDefinition definition) =>
             definition is SceneryDefinition && Props.TryGetValue(definition, out Prop prop) ? prop : null;
 
-        /// <summary>Returns how many were added.</summary>
+        /// <summary>Returns how many were added to the editor's list.</summary>
         public static int AddAll(Encyclopedia encyclopedia, Func<SceneryDefinition, GameObject> makePrefab)
         {
             int before = encyclopedia.scenery.Count;
             foreach (AircraftDefinition aircraft in encyclopedia.aircraft)
             {
-                List<AircraftParameters.Livery> liveries = aircraft == null || aircraft.aircraftParameters == null ? null : aircraft.aircraftParameters.liveries;
-                if (liveries == null || liveries.Count == 0) Add(encyclopedia, aircraft, "Aircraft", -1, null, makePrefab);
-                else for (int i = 0; i < liveries.Count; i++) Add(encyclopedia, aircraft, "Aircraft", i, liveries.Count > 1 ? liveries[i].name : null, makePrefab);
+                int liveries = aircraft == null || aircraft.aircraftParameters == null || aircraft.aircraftParameters.liveries == null ? 0 : aircraft.aircraftParameters.liveries.Count;
+                Add(encyclopedia, aircraft, "Aircraft", liveries == 0 ? -1 : 0, makePrefab);
+                for (int i = 1; i < liveries; i++) Add(encyclopedia, aircraft, "Aircraft", i, makePrefab);
             }
-            foreach (VehicleDefinition vehicle in encyclopedia.vehicles) Add(encyclopedia, vehicle, "Vehicle", -1, null, makePrefab);
-            foreach (ShipDefinition ship in encyclopedia.ships) Add(encyclopedia, ship, "Ship", -1, null, makePrefab);
+            foreach (VehicleDefinition vehicle in encyclopedia.vehicles) Add(encyclopedia, vehicle, "Vehicle", -1, makePrefab);
+            foreach (ShipDefinition ship in encyclopedia.ships) Add(encyclopedia, ship, "Ship", -1, makePrefab);
             return encyclopedia.scenery.Count - before;
         }
 
-        private static void Add(Encyclopedia encyclopedia, UnitDefinition source, string kind, int livery, string liveryName, Func<SceneryDefinition, GameObject> makePrefab)
+        private static void Add(Encyclopedia encyclopedia, UnitDefinition source, string kind, int livery, Func<SceneryDefinition, GameObject> makePrefab)
         {
             if (source == null || source.unitPrefab == null || source.NotAllowed(includeEventContent: true)) return;
             // Saved in missions, so this must never change.
             string key = "prop_" + source.jsonKey + (livery > 0 ? "_" + livery : "");
             if (Encyclopedia.Lookup.ContainsKey(key)) return;
 
-            var definition = ScriptableObject.CreateInstance<SceneryDefinition>();
-            Describe(definition, source);
-            definition.name = key;
-            definition.jsonKey = key;
-            definition.unitName = $"Prop {kind}: {source.unitName}" + (liveryName == null ? "" : $" ({liveryName})");
-            Props[definition] = new Prop { Source = source, Livery = livery };
-            definition.unitPrefab = makePrefab(definition);
-
-            encyclopedia.scenery.Add(definition);
+            if (!Retired.TryGetValue(key, out SceneryDefinition definition) || Props[definition].Source != source)
+            {
+                definition = Create(source, kind, livery, key, makePrefab);
+                if (livery > 0) Retired[key] = definition;
+            }
+            if (livery <= 0) encyclopedia.scenery.Add(definition);
             Encyclopedia.Lookup.Add(key, definition);
             // At the end, so the numbers the game already gave out stay the same.
             ((INetworkDefinition)definition).LookupIndex = encyclopedia.IndexLookup.Count;
             encyclopedia.IndexLookup.Add(definition);
+        }
+
+        private static SceneryDefinition Create(UnitDefinition source, string kind, int livery, string key, Func<SceneryDefinition, GameObject> makePrefab)
+        {
+            var definition = ScriptableObject.CreateInstance<SceneryDefinition>();
+            Describe(definition, source);
+            definition.name = key;
+            definition.jsonKey = key;
+            definition.unitName = $"Prop {kind}: {source.unitName}";
+            Props[definition] = new Prop { Source = source, Livery = livery };
+            definition.unitPrefab = makePrefab(definition);
+            return definition;
         }
 
         /// <summary>Same size and icons as the real thing, but worth nothing and able to do nothing.</summary>
