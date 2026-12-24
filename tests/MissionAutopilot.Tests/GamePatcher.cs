@@ -36,6 +36,7 @@ internal static class GamePatcher
                 CallWorld(module, "UnityEngine.Time", "get_timeSinceLevelLoad", nameof(World.GetTime));
             if (name == "UnityEngine.CoreModule")
             {
+                CallWorld(module, "UnityEngine.ScriptableObject", "CreateScriptableObjectInstanceFromType", nameof(World.CreateScriptableObject));
                 CallWorld(module, "UnityEngine.Component", "get_transform", nameof(World.GetTransform));
                 CallWorld(module, "UnityEngine.Component", "get_gameObject", nameof(World.GetGameObject));
                 CallWorld(module, "UnityEngine.Transform", "get_localPosition", nameof(World.GetLocalPosition));
@@ -133,6 +134,8 @@ public static class World
     }
     public static object FloatToHalf(object value) => BitConverter.HalfToUInt16Bits((Half)(float)value);
     public static object HalfToFloat(object value) => (float)BitConverter.UInt16BitsToHalf((ushort)value);
+    public static Func<Type, object> ScriptableObject = _ => null;
+    public static object CreateScriptableObject(object type, object _) => ScriptableObject((Type)type);
     public static object GetGameObject(object component) => GameObject(component);
     public static object GetTransform(object component) => Transform(component);
     public static object GetLocalPosition(object transform) => LocalPositions[transform];
