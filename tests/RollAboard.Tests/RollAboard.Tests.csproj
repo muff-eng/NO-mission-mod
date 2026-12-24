@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <GameManaged Condition="'$(GameManaged)' == ''">$(MSBuildThisFileDirectory)../../lib/Managed</GameManaged>
+    <BepInExCore Condition="'$(BepInExCore)' == ''">$(MSBuildThisFileDirectory)../../lib/core</BepInExCore>
+    <MSBuildWarningsAsMessages>MSB3277;MSB3243</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Everything except the driving component and the plugin, which need a running game. -->
+    <Compile Include="../../src/RollAboard/Core/*.cs;../../src/RollAboard/Game/Hidden.cs;../../src/RollAboard/Game/Bay.cs;../../src/RollAboard/Game/Manifest.cs" LinkBase="Mod" />
+    <Compile Include="../MissionAutopilot.Tests/GamePatcher.cs;../MissionAutopilot.Tests/Program.cs" LinkBase="Shared" />
+    <!-- Not copied to the output: Program loads patched copies instead. -->
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Mirage" HintPath="$(GameManaged)/Mirage.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameManaged)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManaged)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManaged)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameManaged)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="Mono.Cecil" HintPath="$(BepInExCore)/Mono.Cecil.dll" />
+    <AssemblyMetadata Include="GameManaged" Value="$(GameManaged)" />
+    <AssemblyMetadata Include="BepInExCore" Value="$(BepInExCore)" />
+  </ItemGroup>
+</Project>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Mono.Cecil;
@@ -33,8 +34,25 @@ internal static class GamePatcher
 
             if (name == "UnityEngine.CoreModule")
                 CallWorld(module, "UnityEngine.Time", "get_timeSinceLevelLoad", nameof(World.GetTime));
+            if (name == "UnityEngine.CoreModule")
+            {
+                CallWorld(module, "UnityEngine.Component", "get_transform", nameof(World.GetTransform));
+                CallWorld(module, "UnityEngine.Component", "get_gameObject", nameof(World.GetGameObject));
+                CallWorld(module, "UnityEngine.Transform", "get_localPosition", nameof(World.GetLocalPosition));
+                CallWorld(module, "UnityEngine.Transform", "set_localPosition", nameof(World.SetLocalPosition));
+                CallWorld(module, "UnityEngine.GameObject", "GetComponentsInternal", nameof(World.GetNoComponents));
+                CallWorld(module, "UnityEngine.Mathf", "FloatToHalf", nameof(World.FloatToHalf));
+                CallWorld(module, "UnityEngine.Mathf", "HalfToFloat", nameof(World.HalfToFloat));
+                CallWorld(module, "UnityEngine.MonoBehaviour", "StartCoroutine", nameof(World.StartCoroutine), "IEnumerator");
+            }
             if (name == "Mirage")
                 CallWorld(module, "Mirage.NetworkBehaviour", "get_IsServer", nameof(World.IsServer));
+            if (name == "Mirage")
+            {
+                // Every call to clients runs right here, like it does for a host without guests.
+                CallWorld(module, "Mirage.RemoteCalls.ClientRpcSender", "ShouldInvokeLocally", nameof(World.IsServer));
+                foreach (MethodDefinition send in module.GetType("Mirage.RemoteCalls.ClientRpcSender").Methods.Where(m => m.Name == "Send")) ReturnDefault(send);
+            }
             if (name == "UnityEngine.PhysicsModule")
                 CallWorld(module, "UnityEngine.Rigidbody", "get_linearVelocity", nameof(World.GetVelocity));
             if (name == "Assembly-CSharp")
@@ -103,6 +121,23 @@ public static class World
     public static Action<object> Message;
     public static Func<object, object> Players, Position, Velocity;
 
+    public static Func<object, object> Transform = _ => null;
+    public static readonly Dictionary<object, object> LocalPositions = new Dictionary<object, object>();
+
+    public static Func<object, object> GameObject = _ => null;
+    public static Action<object> Coroutine = _ => { };
+    public static object StartCoroutine(object owner, object routine)
+    {
+        Coroutine(routine);
+        return null;
+    }
+    public static object FloatToHalf(object value) => BitConverter.HalfToUInt16Bits((Half)(float)value);
+    public static object HalfToFloat(object value) => (float)BitConverter.UInt16BitsToHalf((ushort)value);
+    public static object GetGameObject(object component) => GameObject(component);
+    public static object GetTransform(object component) => Transform(component);
+    public static object GetLocalPosition(object transform) => LocalPositions[transform];
+    public static void SetLocalPosition(object transform, object position) => LocalPositions[transform] = position;
+    public static object GetNoComponents(object gameObject, object type) => Array.CreateInstance((Type)type, 0);
     public static float GetTime() => Now;
     public static bool IsServer() => true;
     public static object GetPlayers(object faction) => Players(faction);
