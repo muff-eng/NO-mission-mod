@@ -1,0 +1,5 @@
+bin/
+obj/
+# Game and BepInEx files are copyrighted: never commit them.
+lib/*
+!lib/README.md

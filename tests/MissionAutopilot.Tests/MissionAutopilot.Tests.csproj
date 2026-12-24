@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <GameManaged Condition="'$(GameManaged)' == ''">$(MSBuildThisFileDirectory)../../lib/Managed</GameManaged>
+    <BepInExCore Condition="'$(BepInExCore)' == ''">$(MSBuildThisFileDirectory)../../lib/core</BepInExCore>
+    <MSBuildWarningsAsMessages>MSB3277;MSB3243</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Everything except the window and the plugin, compiled straight in. -->
+    <Compile Include="../../src/MissionAutopilot/Core/*.cs;../../src/MissionAutopilot/Game/PlanApplier.cs;../../src/MissionAutopilot/Game/GraphReader.cs" LinkBase="Mod" />
+    <!-- Not copied to the output: Program loads patched copies instead. -->
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Mirage" HintPath="$(GameManaged)/Mirage.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameManaged)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManaged)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManaged)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="Mono.Cecil" HintPath="$(BepInExCore)/Mono.Cecil.dll" />
+    <AssemblyMetadata Include="GameManaged" Value="$(GameManaged)" />
+    <AssemblyMetadata Include="BepInExCore" Value="$(BepInExCore)" />
+  </ItemGroup>
+</Project>
